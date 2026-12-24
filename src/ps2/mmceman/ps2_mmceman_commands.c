@@ -213,6 +213,26 @@ inline __attribute__((always_inline)) void __time_critical_func(ps2_mmceman_cmd_
     //log(LOG_INFO, "received MMCEMAN_SET_GAMEID len %i, id: %s\n", gameid_len, sanitized_game_id);
 }
 
+inline __attribute__((always_inline)) void __time_critical_func(ps2_mmceman_cmd_set_text)(void)
+{
+    uint8_t cmd;
+    uint8_t len;
+    uint8_t text[MMCEMAN_TEXT_SIZE] = { 0 };
+    ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); //reserved byte
+    ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); //text length
+    len = cmd;
+
+    for (int i = 0; i < len; i++) {
+        ps2_card_backend->respond(0x0);    receiveOrNextCmd(&cmd); //text
+        if (i < MMCEMAN_TEXT_SIZE - 1)
+            text[i] = cmd;
+    }
+
+    ps2_card_backend->respond(term);
+
+    ps2_mmceman_set_text(text);
+}
+
 inline __attribute__((always_inline)) void __time_critical_func(ps2_mmceman_cmd_unmount_bootcard)(void)
 {
     uint8_t cmd;

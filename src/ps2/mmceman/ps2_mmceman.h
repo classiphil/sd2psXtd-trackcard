@@ -24,6 +24,13 @@ extern volatile uint16_t mmceman_cnum;
 extern volatile uint16_t mmceman_chn;
 extern char mmceman_gameid[251];
 
+#define MMCEMAN_TEXT_SIZE 65
+
+/* Called from the card core, latest text wins */
+void ps2_mmceman_set_text(const uint8_t *text);
+/* Called from the GUI core, returns true once for every new text */
+bool ps2_mmceman_get_text(char *out);
+
 void ps2_mmceman_task(void);
 
 void ps2_mmceman_set_cb(void (*cb)(void));

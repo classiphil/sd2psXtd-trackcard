@@ -7,6 +7,7 @@
 #include "card_emu/ps2_mc_data_interface.h"
 #include "card_emu/ps2_mc_internal.h"
 #include "debug.h"
+#include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "history_tracker/ps2_history_tracker.h"
 #include "pico/time.h"
@@ -179,6 +180,34 @@ bool __time_critical_func(ps2_mmceman_set_gameid)(const uint8_t* const game_id) 
         ret = true;
     }
     return ret;
+}
+
+static volatile uint32_t text_seq = 0; /* odd while the card core is writing */
+static volatile char text_buf[MMCEMAN_TEXT_SIZE];
+
+void __time_critical_func(ps2_mmceman_set_text)(const uint8_t *text) {
+    text_seq++;
+    __dmb();
+    for (int i = 0; i < MMCEMAN_TEXT_SIZE; i++)
+        text_buf[i] = (char)text[i];
+    __dmb();
+    text_seq++;
+}
+
+bool ps2_mmceman_get_text(char *out) {
+    static uint32_t last_seq = 0;
+    uint32_t seq = text_seq;
+    if (seq == last_seq || (seq & 1U))
+        return false;
+    __dmb();
+    for (int i = 0; i < MMCEMAN_TEXT_SIZE; i++)
+        out[i] = text_buf[i];
+    __dmb();
+    if (seq != text_seq)
+        return false; /* changed while copying, try again next round */
+    out[MMCEMAN_TEXT_SIZE - 1] = 0;
+    last_seq = seq;
+    return true;
 }
 
 const char* ps2_mmceman_get_gameid(void) {

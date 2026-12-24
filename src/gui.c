@@ -1,4 +1,5 @@
 #include "gui.h"
+#include "gui_text.h"
 
 #include <debug.h>
 #include <game_db/game_db.h>
@@ -58,10 +59,18 @@ static enum {
     UI_STATE_MAIN,
     UI_STATE_MENU,
     UI_STATE_SWITCHING,
-    UI_STATE_GAME_IMG
+    UI_STATE_GAME_IMG,
+    UI_STATE_TEXT
 } ui_state;
 static int current_progress;
 static bool refresh_gui;
+
+/* Text screen goes away when no new text arrived for this long */
+#define TEXT_TIMEOUT_US (5 * 1000 * 1000)
+/* After a button press the text stays away for this long */
+#define TEXT_DISMISS_US (15 * 1000 * 1000)
+static lv_obj_t *scr_text;
+static uint64_t text_until, text_blocked_until;
 static bool installing_exploit;
 
 #define COLOR_FG lv_color_white()
@@ -242,6 +251,37 @@ static void evt_scr_main(lv_event_t *event) {
     }
 }
 
+static void evt_scr_text(lv_event_t *event) {
+    if (event->code == LV_EVENT_KEY) {
+        text_blocked_until = time_us_64() + TEXT_DISMISS_US;
+        ui_state = UI_STATE_MAIN;
+        gui_request_refresh();
+        lv_event_stop_bubbling(event);
+    }
+}
+
+static void update_text(void) {
+    char text[MMCEMAN_TEXT_SIZE];
+    if (ps2_mmceman_get_text(text)) {
+        if (!text[0]) {
+            if (ui_state == UI_STATE_TEXT) {
+                ui_state = UI_STATE_MAIN;
+                gui_request_refresh();
+            }
+        } else if (time_us_64() > text_blocked_until
+                    && (ui_state == UI_STATE_MAIN || ui_state == UI_STATE_GAME_IMG || ui_state == UI_STATE_TEXT)) {
+            gui_text_set(text);
+            text_until = time_us_64() + TEXT_TIMEOUT_US;
+            ui_state = UI_STATE_TEXT;
+            oled_update_last_action_time();
+        }
+    }
+    if (ui_state == UI_STATE_TEXT && time_us_64() > text_until) {
+        ui_state = UI_STATE_MAIN;
+        gui_request_refresh();
+    }
+}
+
 static void evt_scr_menu(lv_event_t *event) {
     if (event->code == LV_EVENT_KEY) {
         uint32_t key = lv_indev_get_key(lv_indev_get_act());
@@ -402,6 +442,12 @@ static void create_cardswitch_screen(void) {
     lv_label_set_text(g_progress_text, "Read XXX kB/s");
 }
 
+static void create_text_screen(void) {
+    scr_text = ui_scr_create();
+    lv_obj_add_event_cb(scr_text, evt_scr_text, LV_EVENT_ALL, NULL);
+    gui_text_create(scr_text);
+}
+
 static void create_switch_nag_screen(void) {
     scr_switch_nag = ui_scr_create();
 
@@ -477,6 +523,7 @@ static void create_ui(void) {
     lv_obj_add_event_cb(scr_menu, evt_scr_menu, LV_EVENT_ALL, NULL);
     gui_menu_create(scr_menu);
     create_cardswitch_screen();
+    create_text_screen();
     create_switch_nag_screen();
     create_splash();
 
@@ -602,8 +649,15 @@ void gui_task(void) {
     char card_name[127];
     const char *folder_name = NULL;
 
+    if (settings_get_mode(true) == MODE_PS2)
+        update_text();
+
     if (time_us_64() > GUI_SCREEN_IMAGE_TIMEOUT_US) {
         switch (ui_state) {
+            case UI_STATE_TEXT:
+                ui_goto_screen(scr_text);
+                update_activity();
+                break;
             case UI_STATE_GAME_IMG:
                 ui_goto_screen(scr_splash);
                 break;

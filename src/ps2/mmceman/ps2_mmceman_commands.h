@@ -17,6 +17,9 @@
 #define MMCEMAN_SWITCH_BOOTCARD 0x20
 #define MMCEMAN_UNMOUNT_BOOTCARD 0x30
 
+/* Not part of the official MMCE protocol: show text on the display */
+#define MMCEMAN_SET_TEXT 0x70
+
 #define MMCEMAN_CMD_FS_OPEN 0x40
 #define MMCEMAN_CMD_FS_CLOSE 0x41
 #define MMCEMAN_CMD_FS_READ 0x42
@@ -47,6 +50,7 @@ extern void ps2_mmceman_cmd_get_channel(void);
 extern void ps2_mmceman_cmd_set_channel(void);
 extern void ps2_mmceman_cmd_get_gameid(void);
 extern void ps2_mmceman_cmd_set_gameid(void);
+extern void ps2_mmceman_cmd_set_text(void);
 extern void ps2_mmceman_cmd_unmount_bootcard(void);
 extern void ps2_mmceman_cmd_reset(void);
 extern void ps2_mmceman_cmd_set_card_channel(void);

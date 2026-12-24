@@ -192,6 +192,7 @@ static void __time_critical_func(mc_main_loop)(void) {
                 case MMCEMAN_SET_CHANNEL: ps2_mmceman_cmd_set_channel(); break;
                 case MMCEMAN_GET_GAMEID: ps2_mmceman_cmd_get_gameid(); break;
                 case MMCEMAN_SET_GAMEID: ps2_mmceman_cmd_set_gameid(); break;
+                case MMCEMAN_SET_TEXT: ps2_mmceman_cmd_set_text(); break;
                 case MMCEMAN_UNMOUNT_BOOTCARD: ps2_mmceman_cmd_unmount_bootcard(); break;
                 case MMCEMAN_RESET: ps2_mmceman_cmd_reset(); break;
                 case MMCEMAN_SET_CARD_CHANNEL: ps2_mmceman_cmd_set_card_channel(); break;
