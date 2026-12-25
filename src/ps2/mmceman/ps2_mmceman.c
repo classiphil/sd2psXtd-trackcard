@@ -7,6 +7,7 @@
 #include "card_emu/ps2_mc_data_interface.h"
 #include "card_emu/ps2_mc_internal.h"
 #include "debug.h"
+#include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "history_tracker/ps2_history_tracker.h"
 #include "pico/time.h"
@@ -179,6 +180,40 @@ bool __time_critical_func(ps2_mmceman_set_gameid)(const uint8_t* const game_id) 
         ret = true;
     }
     return ret;
+}
+
+uint8_t mmceman_display_hidden[MMCEMAN_DISPLAY_SIZE] __attribute__((aligned(4)));
+static volatile uint32_t display_front[MMCEMAN_DISPLAY_SIZE / 4];
+static volatile uint32_t display_seq = 0; /* odd while the card core is writing */
+static volatile uint8_t display_seconds = 0;
+
+void __time_critical_func(ps2_mmceman_display_show)(uint8_t seconds) {
+    const uint32_t *src = (const uint32_t *)(const void *)mmceman_display_hidden;
+    display_seq++;
+    __dmb();
+    for (size_t i = 0; i < MMCEMAN_DISPLAY_SIZE / 4; i++)
+        display_front[i] = src[i];
+    display_seconds = seconds;
+    __dmb();
+    display_seq++;
+}
+
+bool ps2_mmceman_display_get(uint8_t *frame, uint8_t *seconds) {
+    static uint32_t last_seq = 0;
+    uint32_t seq = display_seq;
+    if (seq == last_seq || (seq & 1U))
+        return false;
+    __dmb();
+    for (size_t i = 0; i < MMCEMAN_DISPLAY_SIZE / 4; i++) {
+        uint32_t w = display_front[i];
+        memcpy(frame + i * 4, &w, 4);
+    }
+    *seconds = display_seconds;
+    __dmb();
+    if (seq != display_seq)
+        return false; /* changed while copying, try again next round */
+    last_seq = seq;
+    return true;
 }
 
 const char* ps2_mmceman_get_gameid(void) {

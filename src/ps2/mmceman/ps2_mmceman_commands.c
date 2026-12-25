@@ -213,6 +213,52 @@ inline __attribute__((always_inline)) void __time_critical_func(ps2_mmceman_cmd_
     //log(LOG_INFO, "received MMCEMAN_SET_GAMEID len %i, id: %s\n", gameid_len, sanitized_game_id);
 }
 
+inline __attribute__((always_inline)) void __time_critical_func(ps2_mmceman_cmd_display)(void)
+{
+    uint8_t cmd;
+    uint8_t function;
+    uint32_t x, page, len;
+
+    ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); //reserved byte
+    ps2_card_backend->respond(0x0); receiveOrNextCmd(&function);
+
+    switch (function) {
+        case MMCEMAN_DISPLAY_INFO:
+            ps2_card_backend->respond(MMCEMAN_DISPLAY_VERSION); receiveOrNextCmd(&cmd);
+            ps2_card_backend->respond(DISPLAY_WIDTH);           receiveOrNextCmd(&cmd);
+            ps2_card_backend->respond(DISPLAY_HEIGHT);          receiveOrNextCmd(&cmd);
+            ps2_card_backend->respond(MMCEMAN_DISPLAY_FORMAT);  receiveOrNextCmd(&cmd);
+            ps2_card_backend->respond(term);
+        break;
+
+        case MMCEMAN_DISPLAY_WRITE:
+            ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); x = cmd;
+            ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); page = cmd;
+            ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); len = cmd;
+            for (uint32_t i = 0; i < len; i++) {
+                ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); //pixels
+                if (x + i < DISPLAY_WIDTH && page < DISPLAY_HEIGHT / 8)
+                    mmceman_display_hidden[page * DISPLAY_WIDTH + x + i] = cmd;
+            }
+            ps2_card_backend->respond(term);
+        break;
+
+        case MMCEMAN_DISPLAY_SHOW:
+            ps2_card_backend->respond(0x0); receiveOrNextCmd(&cmd); //seconds
+            ps2_card_backend->respond(term);
+            ps2_mmceman_display_show(cmd);
+        break;
+
+        case MMCEMAN_DISPLAY_RELEASE:
+            ps2_card_backend->respond(term);
+            ps2_mmceman_display_show(0);
+        break;
+
+        default:
+        break;
+    }
+}
+
 inline __attribute__((always_inline)) void __time_critical_func(ps2_mmceman_cmd_unmount_bootcard)(void)
 {
     uint8_t cmd;

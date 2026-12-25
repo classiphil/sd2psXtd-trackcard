@@ -47,6 +47,15 @@ void oled_show(void) {
     ssd1306_show(&oled_disp);
 }
 
+void oled_show_frame(const uint8_t *frame) {
+    oled_clear();
+    for (int y = 0; y < DISPLAY_HEIGHT; y++)
+        for (int x = 0; x < DISPLAY_WIDTH; x++)
+            if (frame[(y / 8) * DISPLAY_WIDTH + x] >> (y & 7) & 1)
+                oled_draw_pixel(x, y);
+    oled_show();
+}
+
 void oled_set_contrast(uint8_t v) {
     ssd1306_contrast(&oled_disp, v);
 }

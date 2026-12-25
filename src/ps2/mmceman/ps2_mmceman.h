@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "config.h"
+
 extern void (*mmceman_callback)(void);
 extern int mmceman_transfer_stage;
 
@@ -23,6 +25,14 @@ extern volatile uint8_t mmceman_mode;
 extern volatile uint16_t mmceman_cnum;
 extern volatile uint16_t mmceman_chn;
 extern char mmceman_gameid[251];
+
+/* Display remote control, see MMCEMAN_DISPLAY */
+#define MMCEMAN_DISPLAY_SIZE (DISPLAY_WIDTH * DISPLAY_HEIGHT / 8)
+extern uint8_t mmceman_display_hidden[MMCEMAN_DISPLAY_SIZE]; /* only used by the card core */
+/* Called from the card core. seconds = 0 releases the display */
+void ps2_mmceman_display_show(uint8_t seconds);
+/* Called from the GUI core, returns true once for every new picture or release */
+bool ps2_mmceman_display_get(uint8_t *frame, uint8_t *seconds);
 
 void ps2_mmceman_task(void);
 

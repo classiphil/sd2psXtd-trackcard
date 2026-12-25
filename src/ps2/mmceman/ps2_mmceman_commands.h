@@ -17,6 +17,22 @@
 #define MMCEMAN_SWITCH_BOOTCARD 0x20
 #define MMCEMAN_UNMOUNT_BOOTCARD 0x30
 
+/* Not part of the official MMCE protocol: remote control of the display.
+ * All packets: 8B 70 FF <function> <arguments> FF
+ *   INFO     00                    reply in bytes 4..7: version, width, height, format
+ *   WRITE    01 <x> <page> <n> <n bytes>   into the hidden buffer
+ *   SHOW     02 <seconds>          show the hidden buffer, 1..255 seconds
+ *   RELEASE  03                    back to the normal screen
+ * Format 1: one bit per pixel. A byte is 8 pixels below each other, bit 0 on
+ * top; page = y / 8. A write must not go past the right edge. */
+#define MMCEMAN_DISPLAY 0x70
+#define MMCEMAN_DISPLAY_INFO 0x00
+#define MMCEMAN_DISPLAY_WRITE 0x01
+#define MMCEMAN_DISPLAY_SHOW 0x02
+#define MMCEMAN_DISPLAY_RELEASE 0x03
+#define MMCEMAN_DISPLAY_VERSION 1
+#define MMCEMAN_DISPLAY_FORMAT 1
+
 #define MMCEMAN_CMD_FS_OPEN 0x40
 #define MMCEMAN_CMD_FS_CLOSE 0x41
 #define MMCEMAN_CMD_FS_READ 0x42
@@ -47,6 +63,7 @@ extern void ps2_mmceman_cmd_get_channel(void);
 extern void ps2_mmceman_cmd_set_channel(void);
 extern void ps2_mmceman_cmd_get_gameid(void);
 extern void ps2_mmceman_cmd_set_gameid(void);
+extern void ps2_mmceman_cmd_display(void);
 extern void ps2_mmceman_cmd_unmount_bootcard(void);
 extern void ps2_mmceman_cmd_reset(void);
 extern void ps2_mmceman_cmd_set_card_channel(void);

@@ -58,10 +58,19 @@ static enum {
     UI_STATE_MAIN,
     UI_STATE_MENU,
     UI_STATE_SWITCHING,
-    UI_STATE_GAME_IMG
+    UI_STATE_GAME_IMG,
+    UI_STATE_REMOTE
 } ui_state;
 static int current_progress;
 static bool refresh_gui;
+
+/* Display controlled by the PS2, see MMCEMAN_DISPLAY */
+#define REMOTE_DISMISS_US (15 * 1000 * 1000) /* after a button press it stays away for this long */
+#define REMOTE_FRAME_US (40 * 1000)          /* one transfer to the display takes 23 ms */
+static lv_obj_t *scr_remote;
+static uint8_t remote_frame[MMCEMAN_DISPLAY_SIZE];
+static bool remote_dirty;
+static uint64_t remote_until, remote_blocked_until, remote_last_show;
 static bool installing_exploit;
 
 #define COLOR_FG lv_color_white()
@@ -112,7 +121,7 @@ static void update_bar(void) {
 }
 
 static void flush_cb(lv_disp_drv_t *disp_drv, const lv_area_t *area, lv_color_t *color_p) {
-    if (have_oled) {
+    if (have_oled && ui_state != UI_STATE_REMOTE) {
         oled_clear();
 
         for (int y = area->y1; y <= area->y2; y++) {
@@ -239,6 +248,51 @@ static void evt_scr_main(lv_event_t *event) {
 
         }
         time_screen = time_us_64();
+    }
+}
+
+static void remote_leave(void) {
+    ui_state = UI_STATE_MAIN;
+    gui_request_refresh();
+}
+
+static void evt_scr_remote(lv_event_t *event) {
+    if (event->code == LV_EVENT_KEY) {
+        remote_blocked_until = time_us_64() + REMOTE_DISMISS_US;
+        if (ui_state == UI_STATE_REMOTE)
+            remote_leave();
+        lv_event_stop_bubbling(event);
+    }
+}
+
+static void update_remote(void) {
+    static uint8_t frame[MMCEMAN_DISPLAY_SIZE];
+    uint8_t seconds;
+    uint64_t now = time_us_64();
+
+    if (now > GUI_SCREEN_IMAGE_TIMEOUT_US && ps2_mmceman_display_get(frame, &seconds)) {
+        if (!seconds) {
+            if (ui_state == UI_STATE_REMOTE)
+                remote_leave();
+        } else if (now > remote_blocked_until
+                    && (ui_state == UI_STATE_MAIN || ui_state == UI_STATE_GAME_IMG || ui_state == UI_STATE_REMOTE)) {
+            if (ui_state != UI_STATE_REMOTE || memcmp(frame, remote_frame, sizeof(frame)) != 0) {
+                memcpy(remote_frame, frame, sizeof(frame));
+                remote_dirty = true;
+            }
+            remote_until = now + (uint64_t)seconds * 1000 * 1000;
+            ui_state = UI_STATE_REMOTE;
+            oled_update_last_action_time();
+        }
+    }
+    if (ui_state != UI_STATE_REMOTE)
+        return;
+    if (now > remote_until) {
+        remote_leave();
+    } else if (remote_dirty && have_oled && now - remote_last_show >= REMOTE_FRAME_US) {
+        remote_dirty = false;
+        remote_last_show = now;
+        oled_show_frame(remote_frame);
     }
 }
 
@@ -402,6 +456,12 @@ static void create_cardswitch_screen(void) {
     lv_label_set_text(g_progress_text, "Read XXX kB/s");
 }
 
+/* Stays empty: it only receives the buttons while the PS2 controls the display */
+static void create_remote_screen(void) {
+    scr_remote = ui_scr_create();
+    lv_obj_add_event_cb(scr_remote, evt_scr_remote, LV_EVENT_ALL, NULL);
+}
+
 static void create_switch_nag_screen(void) {
     scr_switch_nag = ui_scr_create();
 
@@ -477,6 +537,7 @@ static void create_ui(void) {
     lv_obj_add_event_cb(scr_menu, evt_scr_menu, LV_EVENT_ALL, NULL);
     gui_menu_create(scr_menu);
     create_cardswitch_screen();
+    create_remote_screen();
     create_switch_nag_screen();
     create_splash();
 
@@ -602,8 +663,15 @@ void gui_task(void) {
     char card_name[127];
     const char *folder_name = NULL;
 
+    if (settings_get_mode(true) == MODE_PS2)
+        update_remote();
+
     if (time_us_64() > GUI_SCREEN_IMAGE_TIMEOUT_US) {
         switch (ui_state) {
+            case UI_STATE_REMOTE:
+                ui_goto_screen(scr_remote);
+                update_activity();
+                break;
             case UI_STATE_GAME_IMG:
                 ui_goto_screen(scr_splash);
                 break;
